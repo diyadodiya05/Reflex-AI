@@ -353,12 +353,13 @@ while True:
                     2
                 )
 
+
     # --------------------------------------------------
-    # 11. PERSISTENT VEHICLE OVERLAP DETECTION
+    # 11. VEHICLE OVERLAP AND RED ALERT DETECTION
     # --------------------------------------------------
 
     warning_pairs = []
-    current_overlap_pairs = set()
+    overlapping_vehicle_ids = set()
 
     for i in range(len(current_vehicles)):
 
@@ -370,6 +371,7 @@ while True:
             a_x1, a_y1, a_x2, a_y2 = vehicle_a["box"]
             b_x1, b_y1, b_x2, b_y2 = vehicle_b["box"]
 
+            # Calculate intersection between bounding boxes
             overlap_x = max(
                 0,
                 min(a_x2, b_x2) - max(a_x1, b_x1)
@@ -382,86 +384,58 @@ while True:
 
             overlap_area = overlap_x * overlap_y
 
+            # If boxes overlap
             if overlap_area > 0:
 
-                pair = tuple(sorted((
-                    vehicle_a["id"],
-                    vehicle_b["id"]
-                )))
+                id_a = vehicle_a["id"]
+                id_b = vehicle_b["id"]
 
-                current_overlap_pairs.add(pair)
+                warning_pairs.append((id_a, id_b))
 
-                overlap_counter[pair] = (
-                    overlap_counter.get(pair, 0) + 1
-                )
+                overlapping_vehicle_ids.add(id_a)
+                overlapping_vehicle_ids.add(id_b)
 
-                if overlap_counter[pair] >= 3:
-                    warning_pairs.append(pair)
+    # Draw red bounding boxes around overlapping vehicles
+    for vehicle in current_vehicles:
 
-    # Remove pairs that are no longer overlapping
-    for pair in list(overlap_counter.keys()):
+        if vehicle["id"] in overlapping_vehicle_ids:
 
-        if pair not in current_overlap_pairs:
-            del overlap_counter[pair]
+            x1, y1, x2, y2 = vehicle["box"]
 
-    # Display persistent overlap warning
+            cv2.rectangle(
+                annotated_frame,
+                (x1, y1),
+                (x2, y2),
+                (0, 0, 255),
+                4
+            )
+
+    # Display prominent red alert
     if warning_pairs:
+
+        cv2.rectangle(
+            annotated_frame,
+            (10, 10),
+            (width - 10, 65),
+            (0, 0, 180),
+            -1
+        )
 
         cv2.putText(
             annotated_frame,
-            "ALERT: VEHICLE OVERLAP DETECTED!",
-            (20, 35),
+            "POTENTIAL COLLISION DETECTED!",
+            (20, 48),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            (0, 0, 255),
-            3
+            0.9,
+            (255, 255, 255),
+            2
         )
 
         for id_a, id_b in warning_pairs:
 
             print(
-                f"WARNING: Vehicles {id_a} and {id_b} "
-                "overlapped for at least 3 frames!"
-            )
-
-    # --------------------------------------------------
-    # 12. VEHICLE-SPECIFIC ACCIDENT RISK DETECTION
-    # --------------------------------------------------
-
-    for id_a, id_b in warning_pairs:
-
-        suspicious_signals = 1  # Persistent overlap
-
-        # Check whether either vehicle suddenly slowed down
-        if (
-            id_a in sudden_slowdown_ids
-            or id_b in sudden_slowdown_ids
-        ):
-            suspicious_signals += 1
-
-        # Check whether either vehicle showed unusual movement
-        if (
-            id_a in unusual_movement_ids
-            or id_b in unusual_movement_ids
-        ):
-            suspicious_signals += 1
-
-        # Two or more suspicious signals
-        if suspicious_signals >= 2:
-
-            cv2.putText(
-                annotated_frame,
-                "POTENTIAL ACCIDENT RISK - REVIEW REQUIRED!",
-                (20, 75),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 0, 255),
-                2
-            )
-
-            print(
-                f"POTENTIAL ACCIDENT RISK: "
-                f"Vehicles {id_a} and {id_b}"
+                f"ALERT: Vehicles {id_a} and {id_b} "
+                "bounding boxes are overlapping!"
             )
 
     # --------------------------------------------------
